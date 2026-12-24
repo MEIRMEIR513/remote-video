@@ -1,0 +1,1 @@
+{"dependencies":{},"description":"Stream video files from your computer to your browser (HTML5 playback, Range support, subtitles, optional ffmpeg transcode)","engines":{"node":">=18"},"main":"server.js","name":"remote-video","private":true,"scripts":{"start":"node server.js","test":"node --test"},"version":"1.0.0"}

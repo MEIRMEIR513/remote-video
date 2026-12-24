@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote Video — סרטים מהמחשב</title>
+<style>
+html,body{margin:0;background:#111;color:#eee;font-family:system-ui,sans-serif}
+header{padding:10px 14px;background:#1b1b1b;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h1{font-size:18px;margin:0}
+input,select,button{background:#262626;color:#eee;border:1px solid #444;border-radius:8px;padding:8px 10px;font-size:15px}
+button{cursor:pointer}button:hover{background:#333}
+main{display:flex;flex-direction:column;gap:10px;padding:12px;max-width:1100px;margin:auto}
+video{width:100%;max-height:70vh;background:#000;border-radius:10px}
+#now{font-size:16px;min-height:22px}
+#controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#msg{background:#2a2113;border:1px solid #8a6d2f;border-radius:8px;padding:10px;display:none}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+li button{width:100%;text-align:right;display:flex;justify-content:space-between;gap:10px}
+li button.active{background:#1769aa}
+.meta{color:#aaa;font-size:13px;white-space:nowrap}
+.badge{color:#9fd08a;font-size:12px}
+</style></head><body>
+<header>
+  <h1>🎬 סרטים מהמחשב</h1>
+  <input id="search" placeholder="חיפוש קובץ…" autocomplete="off">
+  <select id="sort" title="מיון">
+    <option value="name">מיון: שם</option>
+    <option value="date">מיון: תאריך</option>
+    <option value="size">מיון: גודל</option>
+  </select>
+  <button id="refresh">↻ רענן</button>
+</header>
+<main>
+  <div id="now">בחר סרט מהרשימה</div>
+  <video id="player" controls preload="metadata"></video>
+  <div id="msg"></div>
+  <div id="controls">
+    <button id="prev">⏮ הקודם</button>
+    <button id="next">הבא ⏭</button>
+    <label>מהירות
+      <select id="speed">
+        <option>0.5</option><option>0.75</option><option selected>1</option>
+        <option>1.25</option><option>1.5</option><option>2</option>
+      </select>
+    </label>
+    <span class="meta">מקשים: רווח = נגן/עצור, חצים = קפיצה, n/p = הבא/קודם</span>
+  </div>
+  <ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const player=$('player'),listEl=$('list'),msg=$('msg');
+let files=[],view=[],current=-1,transcode=false;
+const fmtSize=b=>b>1e9?(b/1e9).toFixed(2)+' GB':b>1e6?(b/1e6).toFixed(1)+' MB':Math.round(b/1e3)+' KB';
+const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+
+async function load(){
+  const r=await fetch('api/files');const d=await r.json();
+  files=d.files;render();
+}
+function render(){
+  const q=$('search').value.trim().toLowerCase();
+  view=files.filter(f=>f.path.toLowerCase().includes(q));
+  const s=$('sort').value;
+  view.sort((a,b)=>s==='size'?b.size-a.size:s==='date'?b.mtime.localeCompare(a.mtime):a.path.localeCompare(b.path));
+  listEl.replaceChildren();
+  if(!view.length){listEl.innerHTML='<li class="meta">לא נמצאו קבצי וידאו בתיקייה.</li>';return;}
+  view.forEach((f,i)=>{
+    const li=document.createElement('li'),b=document.createElement('button');
+    if(view[current]===f)b.className='active';
+    b.innerHTML='';
+    const name=document.createElement('span');name.textContent=f.path;
+    const meta=document.createElement('span');meta.className='meta';
+    meta.textContent=fmtSize(f.size)+' · '+new Date(f.mtime).toLocaleDateString('he-IL')
+      +(f.hasSubtitles?' · כתוביות':'')+(f.playable?'':' · דורש המרה');
+    b.append(name,meta);
+    b.onclick=()=>play(i,false);
+    li.appendChild(b);listEl.appendChild(li);
+  });
+}
+function play(i,useTranscode){
+  if(i<0||i>=view.length)return;
+  current=i;transcode=!!useTranscode;
+  const f=view[i];
+  $('now').textContent='▶ '+f.path;
+  msg.style.display='none';msg.replaceChildren();
+  player.replaceChildren();
+  if(f.hasSubtitles){
+    const t=document.createElement('track');
+    t.kind='subtitles';t.label='כתוביות';t.srclang='he';t.default=true;
+    t.src='subtitles/'+enc(f.path);
+    player.appendChild(t);
+  }
+  if(!f.playable&&!transcode){
+    player.removeAttribute('src');player.load();
+    msg.style.display='block';
+    const p=document.createElement('div');
+    p.textContent='הפורמט '+f.extension.toUpperCase()+' לא מתנגן ישירות בדפדפן. אפשר להמיר אותו תוך כדי הזרמה עם ffmpeg (אם מותקן במחשב) — במצב המרה אי אפשר לקפוץ קדימה/אחורה בציר הזמן.';
+    const btn=document.createElement('button');
+    btn.textContent='הפעל המרה והזרם';
+    btn.onclick=()=>play(i,true);
+    msg.append(p,btn);
+    render();return;
+  }
+  player.src='video/'+enc(f.path)+(transcode?'?mode=transcode':'');
+  player.playbackRate=parseFloat($('speed').value);
+  const saved=parseFloat(localStorage.getItem('rv-pos:'+f.path)||'0');
+  player.onloadedmetadata=()=>{
+    if(!transcode&&saved>5&&saved<player.duration-10)player.currentTime=saved;
+  };
+  player.play().catch(()=>{});
+  render();
+}
+let lastSave=0;
+player.addEventListener('timeupdate',()=>{
+  const now=Date.now();
+  if(current>=0&&!transcode&&now-lastSave>3000){
+    lastSave=now;
+    localStorage.setItem('rv-pos:'+view[current].path,String(player.currentTime));
+  }
+});
+player.addEventListener('ended',()=>play(current+1,false));
+$('next').onclick=()=>play(current+1,false);
+$('prev').onclick=()=>play(current-1,false);
+$('speed').onchange=()=>player.playbackRate=parseFloat($('speed').value);
+$('search').oninput=render;
+$('sort').onchange=render;
+$('refresh').onclick=load;
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.code==='Space'){e.preventDefault();player.paused?player.play():player.pause();}
+  else if(e.key==='ArrowLeft')player.currentTime+=10;
+  else if(e.key==='ArrowRight')player.currentTime-=10;
+  else if(e.key==='n'||e.key==='N')play(current+1,false);
+  else if(e.key==='p'||e.key==='P')play(current-1,false);
+});
+load();
+</script></body></html>
