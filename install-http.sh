@@ -2,13 +2,16 @@
 # Remote Video + Microsoft Dev Tunnel. Run: bash install-http.sh
 # No sudo, no apt. ffmpeg is optional (only for mkv/avi transcode mode).
 # Like remote-browser's http-devtunnel branch, the tunnel is published
-# anonymously, but token auth stays ON: the tunnel URL alone is not enough,
-# you must append the ?token=... that the server prints at startup.
+# anonymously. TEMPORARY, for testing only: token auth is OFF by default
+# in this script, so anyone with the tunnel URL can watch. To restore
+# token auth, remove the REQUIRE_TOKEN line below (or run with
+# REQUIRE_TOKEN=1).
 set -euo pipefail
 cd "$(dirname "$0")"
 PORT="${PORT:-8080}"
 export VIDEO_DIR="${VIDEO_DIR:-$HOME/Videos}"
 export PORT
+export REQUIRE_TOKEN="${REQUIRE_TOKEN:-0}"
 mkdir -p "$HOME/bin"
 export PATH="$HOME/bin:$HOME/.local/bin:$HOME/.devtunnel/bin:$PATH"
 
@@ -33,5 +36,5 @@ for i in $(seq 1 30); do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then echo "Server failed to start."; exit 1; fi
   sleep 1
 done
-echo "Open the tunnel URL below and append the ?token=... printed by the server above."
+echo "Open the tunnel URL below in your browser (token auth is OFF for testing)."
 devtunnel host -p "$PORT" --allow-anonymous
