@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Remote Video + Microsoft Dev Tunnel. Run: bash install-http.sh
 # No sudo, no apt. ffmpeg is optional (only for mkv/avi transcode mode).
-# The tunnel is NOT anonymous and token auth stays ON: you still need the
-# URL with ?token=... that the server prints at startup.
+# Like remote-browser's http-devtunnel branch, the tunnel is published
+# anonymously, but token auth stays ON: the tunnel URL alone is not enough,
+# you must append the ?token=... that the server prints at startup.
 set -euo pipefail
 cd "$(dirname "$0")"
 PORT="${PORT:-8080}"
@@ -21,7 +22,7 @@ command -v devtunnel >/dev/null 2>&1 || { echo "Could not find devtunnel after i
 echo "[2/3] GitHub sign-in (device-code flow)..."
 devtunnel user login -g
 
-echo "[3/3] Starting the server and hosting its port (authenticated tunnel)..."
+echo "[3/3] Starting the server and publishing its port via Dev Tunnel..."
 node server.js &
 SERVER_PID=$!
 cleanup(){ kill "$SERVER_PID" 2>/dev/null || true; }
@@ -33,4 +34,4 @@ for i in $(seq 1 30); do
   sleep 1
 done
 echo "Open the tunnel URL below and append the ?token=... printed by the server above."
-devtunnel host -p "$PORT"
+devtunnel host -p "$PORT" --allow-anonymous
